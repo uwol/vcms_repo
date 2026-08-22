@@ -43,27 +43,45 @@ deleteDirectory($tempDir);
 /*
 * create directories
 */
-mkdir($packagesDir);
-mkdir($tempDir);
+if(!createDirectory($packagesDir) || !createDirectory($tempDir)){
+	exit(1);
+}
 
 /*
 * download current VCMS from GitHub
 */
-$ch = curl_init($gitHubURL);
 $fp = fopen($vcmsZipPath, 'w');
+
+if($fp === false){
+	exit('unable to open file for writing: ' .$vcmsZipPath. '<br />');
+}
+
+$ch = curl_init($gitHubURL);
+
+if($ch === false){
+	fclose($fp);
+	exit('unable to initialize curl<br />');
+}
 
 curl_setopt($ch, CURLOPT_FILE, $fp);
 curl_setopt($ch, CURLOPT_HEADER, 0);
 curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
 
+$curlSucceeded = curl_exec($ch) !== false;
+$curlError = curl_error($ch);
 
-if(curl_exec($ch) === false){
-    echo curl_error($ch). '<br />';
+/*
+* curl_close() is deprecated as of PHP 8.5, the handle is released as soon as
+* the last reference to it goes away.
+*/
+unset($ch);
+fclose($fp);
+
+if(!$curlSucceeded){
+	echo $curlError. '<br />';
 } else {
-	curl_close($ch);
-	fclose($fp);
-
-	$zipFileSizeInKB = filesize($vcmsZipPath) / 1000;
+	$zipFileSize = filesize($vcmsZipPath);
+	$zipFileSizeInKB = ($zipFileSize === false ? 0 : $zipFileSize) / 1000;
 
 	if($zipFileSizeInKB < 500){
 		echo 'the zip file is too small: ' .$zipFileSizeInKB. ' KB<br />';
@@ -72,31 +90,40 @@ if(curl_exec($ch) === false){
 		* unzip VCMS
 		*/
 		echo 'unzipping zip file<br />';
-		system('unzip -q -d ./' .$tempDir. ' ./' .$vcmsZipPath);
 
-		// build ----------------------------------------------
+		$unzipOutput = array();
+		$unzipStatus = 0;
+		exec('unzip -q -d ' .escapeshellarg($tempDir). ' ' .escapeshellarg($vcmsZipPath), $unzipOutput, $unzipStatus);
 
-		/*
-		* build engine in packages directory
-		*/
-		echo 'generating engine tar<br />';
-		createEnginePackage($vcmsUnzippedPath, $tempDir, $packagesDir);
+		if($unzipStatus !== 0){
+			echo 'unzip failed with exit code ' .$unzipStatus. '<br />';
+		} elseif(!is_dir($vcmsUnzippedPath)){
+			echo 'unexpected archive layout, directory not found: ' .$vcmsUnzippedPath. '<br />';
+		} else {
+			// build ----------------------------------------------
 
-		/*
-		* build module packages in packages directory
-		*/
-		$modules = array_diff(scandir($vcmsUnzippedPath. '/modules'), array('..', '.'));
+			/*
+			* build engine in packages directory
+			*/
+			echo 'generating engine tar<br />';
+			createEnginePackage($vcmsUnzippedPath, $tempDir, $packagesDir);
 
-		foreach($modules as $module){
-			echo 'generating module tar: ' .$module. '<br />';
-			createModulePackage($vcmsUnzippedPath. '/modules', $module, $packagesDir);
+			/*
+			* build module packages in packages directory
+			*/
+			$modules = listDirectory($vcmsUnzippedPath. '/modules');
+
+			foreach($modules as $module){
+				echo 'generating module tar: ' .$module. '<br />';
+				createModulePackage($vcmsUnzippedPath. '/modules', $module, $packagesDir);
+			}
+
+			/*
+			* build manifest
+			*/
+			echo 'generating manifest php<br />';
+			createManifestJson($vcmsUnzippedPath);
 		}
-
-		/*
-		* build manifest
-		*/
-		echo 'generating manifest php<br />';
-		createManifestJson($vcmsUnzippedPath);
 	}
 }
 

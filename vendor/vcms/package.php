@@ -19,79 +19,159 @@ along with VCMS. If not, see <http://www.gnu.org/licenses/>.
 function createEnginePackage($srcDirectory, $tempDir, $packagesDir){
 	$tempEngineDir = $tempDir. '/engine';
 
-	mkdir($tempEngineDir);
+	if(!createDirectory($tempEngineDir)){
+		return false;
+	}
 
-	copy($srcDirectory. '/api.php', $tempEngineDir. '/api.php');
-	copy($srcDirectory. '/index.php', $tempEngineDir. '/index.php');
+	foreach(array('api.php', 'index.php') as $engineFile){
+		if(is_file($srcDirectory. '/' .$engineFile)){
+			copy($srcDirectory. '/' .$engineFile, $tempEngineDir. '/' .$engineFile);
+		} else {
+			echo 'missing engine file: ' .$engineFile. '<br />';
+		}
+	}
 
 	// @Deprecated
 	touch($tempEngineDir. '/inc.php');
-	mkdir($tempEngineDir. '/lib');
+
+	if(!createDirectory($tempEngineDir. '/lib')){
+		return false;
+	}
 
 	copyFolder($srcDirectory. '/vendor', $tempEngineDir. '/vendor');
 
 	$currentdir = getcwd();
-	chdir($tempDir);
+
+	if($currentdir === false || !@chdir($tempDir)){
+		echo 'unable to change into directory: ' .$tempDir. '<br />';
+		return false;
+	}
 
 	$tar = new \pear\Archive\Archive_Tar('../' .$packagesDir. '/engine.tar');
 	$array = array('engine/api.php', 'engine/inc.php', 'engine/index.php', 'engine/lib/', 'engine/vendor/');
-	$tar->create($array);
+	$result = $tar->create($array);
 
 	chdir($currentdir);
 
 	if(is_dir($tempEngineDir)){
 		deleteDirectory($tempEngineDir);
 	}
+
+	return $result;
 }
 
 function createModulePackage($modulesDirectory, $moduleName, $packagesDir){
 	$currentdir = getcwd();
-	chdir($modulesDirectory);
+
+	if($currentdir === false || !@chdir($modulesDirectory)){
+		echo 'unable to change into directory: ' .$modulesDirectory. '<br />';
+		return false;
+	}
+
 	$tar = new \pear\Archive\Archive_Tar('../../../' .$packagesDir. '/' .$moduleName. '.tar');
-	$tar->create($moduleName);
+	$result = $tar->create($moduleName);
+
 	chdir($currentdir);
+
+	return $result;
 }
 
 function createManifestJson($vcmsDirectory){
 	$result = array();
 
 	// global version
-	require_once($vcmsDirectory. '/vendor/vcms/lib/LibGlobal.class.php');
+	$libGlobalFile = $vcmsDirectory. '/vendor/vcms/lib/LibGlobal.class.php';
+
+	if(!is_file($libGlobalFile)){
+		echo 'missing file: ' .$libGlobalFile. '<br />';
+		return false;
+	}
+
+	require_once($libGlobalFile);
+
+	if(!class_exists('vcms\LibGlobal')){
+		echo 'class \vcms\LibGlobal not found<br />';
+		return false;
+	}
+
 	$libGlobal = new \vcms\LibGlobal();
-	$result['engine'] = $libGlobal->version;
+	$result['engine'] = isset($libGlobal->version) ? $libGlobal->version : null;
 
 	// module versions
-	$modules = array_diff(scandir($vcmsDirectory. '/modules'), array('..', '.'));
-
-	foreach($modules as $module){
-		$moduleVersion = getModuleVersion($vcmsDirectory, $module);
-		$result[$module] = $moduleVersion;
+	foreach(listDirectory($vcmsDirectory. '/modules') as $module){
+		$result[$module] = getModuleVersion($vcmsDirectory, $module);
 	}
 
 	ksort($result);
 
+	$json = json_encode($result);
+
+	if($json === false){
+		echo 'unable to encode manifest.json<br />';
+		return false;
+	}
+
 	/*
 	* write manifest
 	*/
-	$filename = 'manifest.json';
-	$handle = fopen($filename, 'w');
-	fwrite($handle, json_encode($result));
-	fclose($handle);
+	return writeFile('manifest.json', $json);
 }
 
 function createVendorHtaccess(){
-	$filename = 'vendor/.htaccess';
+	return writeFile('vendor/.htaccess', 'deny from all');
+}
+
+function writeFile($filename, $contents){
 	$handle = fopen($filename, 'w');
-	fwrite($handle, 'deny from all');
+
+	if($handle === false){
+		echo 'unable to open file for writing: ' .$filename. '<br />';
+		return false;
+	}
+
+	$result = fwrite($handle, $contents);
 	fclose($handle);
+
+	return $result !== false;
+}
+
+/*
+* Returns the entries of a directory without '.' and '..'. Returns an empty
+* array when the directory can not be read, so that callers never pass false
+* into array functions.
+*/
+function listDirectory($directory){
+	if(!is_dir($directory)){
+		return array();
+	}
+
+	$files = scandir($directory);
+
+	if($files === false){
+		echo 'unable to read directory: ' .$directory. '<br />';
+		return array();
+	}
+
+	return array_values(array_diff($files, array('..', '.')));
+}
+
+function createDirectory($directory){
+	if(is_dir($directory)){
+		return true;
+	}
+
+	if(!@mkdir($directory, 0777, true) && !is_dir($directory)){
+		echo 'unable to create directory: ' .$directory. '<br />';
+		return false;
+	}
+
+	return true;
 }
 
 function cleanDirectory($directory){
-	$files = array_diff(scandir($directory), array('..', '.'));
-
-	foreach($files as $file){
+	foreach(listDirectory($directory) as $file){
 		if(is_file($directory. '/' .$file)){
-			if(substr($part, 0, 1) == '.'){
+			if(substr($file, 0, 1) == '.'){
 				unlink($directory. '/' .$file);
 			}
 		}
@@ -103,47 +183,57 @@ function cleanDirectory($directory){
 }
 
 function deleteDirectory($directory){
+	if(!is_dir($directory)){
+		return;
+	}
+
+	foreach(listDirectory($directory) as $file){
+		if(is_dir($directory. '/' .$file)){
+			deleteDirectory($directory. '/' .$file);
+		} elseif(is_file($directory. '/' .$file)){
+			unlink($directory. '/' .$file);
+		}
+	}
+
 	if(is_dir($directory)){
-		$files = array_diff(scandir($directory), array('..', '.'));
-
-		foreach($files as $file){
-			if(is_dir($directory. '/' .$file)){
-				deleteDirectory($directory. '/' .$file);
-			} elseif(is_file($directory. '/' .$file)){
-				unlink($directory. '/' .$file);
-			}
-		}
-
-		if(is_dir($directory)){
-			rmdir($directory);
-		}
+		rmdir($directory);
 	}
 }
 
 function copyFolder($source, $dest){
-    if(!is_dir($dest)){
-        mkdir($dest);
-    }
+	if(!createDirectory($dest)){
+		return false;
+	}
 
- 	$files = array_diff(scandir($source), array('..', '.'));
+	foreach(listDirectory($source) as $file){
+		if(is_dir($source. '/' .$file)){
+			copyFolder($source. '/' .$file, $dest. '/' .$file);
+		} else {
+			copy($source. '/' .$file, $dest. '/' .$file);
+		}
+	}
 
-    foreach($files as $file){
-        if(is_dir($source. '/' .$file)){
-            copyFolder($source. '/' .$file, $dest. '/' .$file);
-        } else {
-            copy($source. '/' .$file, $dest. '/' .$file);
-        }
-    }
+	return true;
 }
 
 function getModuleVersion($vcmsDir, $moduleName){
-	if(is_dir($vcmsDir. '/modules/' .$moduleName)){
-		$metaJson = $vcmsDir. '/modules/' .$moduleName. '/meta.json';
+	$metaJson = $vcmsDir. '/modules/' .$moduleName. '/meta.json';
 
-		if(is_file($metaJson)){
-			$jsonFileContents = file_get_contents($metaJson);
-			$json = json_decode($jsonFileContents, true);
-			return $json['version'];
-		}
+	if(!is_file($metaJson)){
+		return null;
 	}
+
+	$jsonFileContents = file_get_contents($metaJson);
+
+	if($jsonFileContents === false){
+		return null;
+	}
+
+	$json = json_decode($jsonFileContents, true);
+
+	if(!is_array($json) || !isset($json['version'])){
+		return null;
+	}
+
+	return $json['version'];
 }

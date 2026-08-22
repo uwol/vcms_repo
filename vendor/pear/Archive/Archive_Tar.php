@@ -41,14 +41,37 @@
 
 namespace pear\Archive;
 
-class PEAR{
-	function PEAR(){}
-	function _PEAR(){}
-	function raiseError($message){ echo $message; }
+/**
+ * Minimal stand-in for the PEAR base class.
+ *
+ * The PHP 4 style constructor/destructor (PEAR()/_PEAR()) have been dropped,
+ * PHP 8 no longer recognises them as such.
+ */
+class PEAR
+{
+    /**
+     * Reports an error. Kept for API compatibility with the original class.
+     *
+     * @param string $message
+     *
+     * @return null
+     */
+    public function raiseError($message)
+    {
+        echo $message;
+
+        return null;
+    }
 }
 
-define('ARCHIVE_TAR_ATT_SEPARATOR', 90001);
-define('ARCHIVE_TAR_END_BLOCK', pack("a512", ''));
+// Guarded: redeclaring a constant is deprecated as of PHP 8.5.
+if (!defined('ARCHIVE_TAR_ATT_SEPARATOR')) {
+    define('ARCHIVE_TAR_ATT_SEPARATOR', 90001);
+}
+
+if (!defined('ARCHIVE_TAR_END_BLOCK')) {
+    define('ARCHIVE_TAR_END_BLOCK', pack("a512", ''));
+}
 
 /**
 * Creates a (compressed) Tar archive
@@ -63,42 +86,42 @@ class Archive_Tar extends PEAR
     /**
     * @var string Name of the Tar
     */
-    var $_tarname='';
+    public $_tarname='';
 
     /**
     * @var boolean if true, the Tar file will be gzipped
     */
-    var $_compress=false;
+    public $_compress=false;
 
     /**
     * @var string Type of compression : 'none', 'gz' or 'bz2'
     */
-    var $_compress_type='none';
+    public $_compress_type='none';
 
     /**
     * @var string Explode separator
     */
-    var $_separator=' ';
+    public $_separator=' ';
 
     /**
     * @var file descriptor
     */
-    var $_file=0;
+    public $_file=0;
 
     /**
     * @var string Local Tar name of a remote Tar (http:// or ftp://)
     */
-    var $_temp_tarname='';
+    public $_temp_tarname='';
 
     /**
     * @var string regular expression for ignoring files or directories
     */
-    var $_ignore_regexp='';
+    public $_ignore_regexp='';
 
     /**
      * @var object PEAR_Error object
      */
-    var $error_object=null;
+    public $error_object=null;
 
     // {{{ constructor
     /**
@@ -116,9 +139,8 @@ class Archive_Tar extends PEAR
     *
     * @access public
     */
-    function __construct($p_tarname, $p_compress = null)
+    public function __construct($p_tarname, $p_compress = null)
     {
-        $this->PEAR();
         $this->_compress = false;
         $this->_compress_type = 'none';
         if (($p_compress === null) || ($p_compress == '')) {
@@ -163,15 +185,16 @@ class Archive_Tar extends PEAR
         }
         $this->_tarname = $p_tarname;
         if ($this->_compress) { // assert zlib or bz2 extension support
-            if ($this->_compress_type == 'gz')
+            $extname = '';
+            if ($this->_compress_type == 'gz') {
                 $extname = 'zlib';
-            else if ($this->_compress_type == 'bz2')
+            } else if ($this->_compress_type == 'bz2') {
                 $extname = 'bz2';
-
-            if (!extension_loaded($extname)) {
-                PEAR::loadExtension($extname);
             }
-            if (!extension_loaded($extname)) {
+
+            // PEAR::loadExtension() relied on dl(), which is unavailable in
+            // modern PHP, so a missing extension can only be reported.
+            if ($extname === '' || !extension_loaded($extname)) {
                 $this->_error("The extension '$extname' couldn't be found.\n".
                     "Please make sure your version of PHP was built ".
                     "with '$extname' support.\n");
@@ -182,13 +205,12 @@ class Archive_Tar extends PEAR
     // }}}
 
     // {{{ destructor
-    function _Archive_Tar()
+    public function __destruct()
     {
         $this->_close();
         // ----- Look for a local copy to delete
         if ($this->_temp_tarname != '')
             @unlink($this->_temp_tarname);
-        $this->_PEAR();
     }
     // }}}
 
@@ -585,7 +607,7 @@ class Archive_Tar extends PEAR
         }
 
         // ----- Get the arguments
-        $v_att_list = &func_get_args();
+        $v_att_list = func_get_args();
 
         // ----- Read the attributes
         $i=0;
@@ -648,7 +670,7 @@ class Archive_Tar extends PEAR
     */
     function setIgnoreList($list)
     {
-    	$regexp = str_replace(array('#', '.', '^', '$'), array('\#', '\.', '\^', '\$'), $list);
+    	$list = str_replace(array('#', '.', '^', '$'), array('\#', '\.', '\^', '\$'), $list);
     	$regexp = '#/'.join('$|/', $list).'#';
     	$this->setIgnoreRegexp($regexp);
     }
@@ -657,14 +679,14 @@ class Archive_Tar extends PEAR
     // {{{ _error()
     function _error($p_message)
     {
-        $this->error_object = &$this->raiseError($p_message);
+        $this->error_object = $this->raiseError($p_message);
     }
     // }}}
 
     // {{{ _warning()
     function _warning($p_message)
     {
-        $this->error_object = &$this->raiseError($p_message);
+        $this->error_object = $this->raiseError($p_message);
     }
     // }}}
 
@@ -694,7 +716,7 @@ class Archive_Tar extends PEAR
             return false;
         }
 
-        if ($this->_file == 0) {
+        if (!$this->_file) {
             $this->_error('Unable to open in write mode \''
 			              .$this->_tarname.'\'');
             return false;
@@ -749,7 +771,7 @@ class Archive_Tar extends PEAR
             return false;
         }
 
-        if ($this->_file == 0) {
+        if (!$this->_file) {
             $this->_error('Unable to open in read mode \''.$v_filename.'\'');
             return false;
         }
@@ -775,7 +797,7 @@ class Archive_Tar extends PEAR
             return false;
         }
 
-        if ($this->_file == 0) {
+        if (!$this->_file) {
             $this->_error('Unable to open in read/write mode \''
 			              .$this->_tarname.'\'');
             return false;
@@ -868,7 +890,7 @@ class Archive_Tar extends PEAR
     // {{{ _readBlock()
     function _readBlock()
     {
-      $v_block = null;
+      $v_block = '';
       if (is_resource($this->_file)) {
           if ($this->_compress_type == 'gz')
               $v_block = @gzread($this->_file, 512);
@@ -880,7 +902,10 @@ class Archive_Tar extends PEAR
               $this->_error('Unknown or missing compression type ('
 			                .$this->_compress_type.')');
       }
-      return $v_block;
+
+      // Normalise false/null to '' so callers may pass the result to
+      // strlen() - passing null there is deprecated as of PHP 8.1.
+      return is_string($v_block) ? $v_block : '';
     }
     // }}}
 
@@ -890,6 +915,10 @@ class Archive_Tar extends PEAR
       if (is_resource($this->_file)) {
           if ($p_len === null)
               $p_len = 1;
+
+          // Callers pass ceil(), which yields a float; cast so that no
+          // implicit float to int conversion happens below.
+          $p_len = (int) $p_len;
 
           if ($this->_compress_type == 'gz') {
               @gzseek($this->_file, gztell($this->_file)+($p_len*512));
@@ -926,6 +955,7 @@ class Archive_Tar extends PEAR
     {
       $v_result=true;
       $v_header = array();
+      $p_temp_list = array();
 
       // ----- Remove potential windows directory separator
       $p_add_dir = $this->_translateWinPath($p_add_dir);
@@ -1008,7 +1038,7 @@ class Archive_Tar extends PEAR
       }
 
       // ----- Calculate the stored filename
-      $p_filename = $this->_translateWinPath($p_filename, false);;
+      $p_filename = $this->_translateWinPath($p_filename, false);
       $v_stored_filename = $p_filename;
       if (strcmp($p_filename, $p_remove_dir) == 0) {
           return true;
@@ -1031,7 +1061,7 @@ class Archive_Tar extends PEAR
       $v_stored_filename = $this->_pathReduction($v_stored_filename);
 
       if ($this->_isArchive($p_filename)) {
-          if (($v_file = @fopen($p_filename, "rb")) == 0) {
+          if (($v_file = @fopen($p_filename, "rb")) === false) {
               $this->_warning("Unable to open file '".$p_filename
 			                  ."' in binary read mode");
               return true;
@@ -1071,7 +1101,7 @@ class Archive_Tar extends PEAR
       }
 
       // ----- Calculate the stored filename
-      $p_filename = $this->_translateWinPath($p_filename, false);;
+      $p_filename = $this->_translateWinPath($p_filename, false);
 
       // ----- If datetime is not specified, set current time
       if ($p_datetime === false) {
@@ -1105,6 +1135,12 @@ class Archive_Tar extends PEAR
         }
 
         $v_info = lstat($p_filename);
+        if ($v_info === false) {
+            $this->_error('Unable to read file information for \''
+                          .$p_filename.'\'');
+            return false;
+        }
+
         $v_uid = sprintf("%07s", DecOct($v_info[4]));
         $v_gid = sprintf("%07s", DecOct($v_info[5]));
         $v_perms = sprintf("%07s", DecOct($v_info['mode'] & 000777));
@@ -1130,18 +1166,23 @@ class Archive_Tar extends PEAR
 
         $v_version = ' ';
 
-        if (function_exists('posix_getpwuid'))
+        $v_uname = '';
+        $v_gname = '';
+
+        if (function_exists('posix_getpwuid')
+            && function_exists('posix_getgrgid'))
         {
+          // Both return false for unknown ids, so guard against reading an
+          // array offset off a boolean.
           $userinfo = posix_getpwuid($v_info[4]);
           $groupinfo = posix_getgrgid($v_info[5]);
 
-          $v_uname = $userinfo['name'];
-          $v_gname = $groupinfo['name'];
-        }
-        else
-        {
-          $v_uname = '';
-          $v_gname = '';
+          if (is_array($userinfo) && isset($userinfo['name'])) {
+              $v_uname = $userinfo['name'];
+          }
+          if (is_array($groupinfo) && isset($groupinfo['name'])) {
+              $v_gname = $groupinfo['name'];
+          }
         }
 
         $v_devmajor = '';
@@ -1214,18 +1255,23 @@ class Archive_Tar extends PEAR
 
         $v_version = ' ';
 
-        if (function_exists('posix_getpwuid'))
+        $v_uname = '';
+        $v_gname = '';
+
+        if (function_exists('posix_getpwuid')
+            && function_exists('posix_getgrgid'))
         {
+          // Both return false for unknown ids, so guard against reading an
+          // array offset off a boolean.
           $userinfo = posix_getpwuid($p_uid);
           $groupinfo = posix_getgrgid($p_gid);
 
-          $v_uname = $userinfo['name'];
-          $v_gname = $groupinfo['name'];
-        }
-        else
-        {
-          $v_uname = '';
-          $v_gname = '';
+          if (is_array($userinfo) && isset($userinfo['name'])) {
+              $v_uname = $userinfo['name'];
+          }
+          if (is_array($groupinfo) && isset($groupinfo['name'])) {
+              $v_gname = $groupinfo['name'];
+          }
         }
 
         $v_devmajor = '';
@@ -1362,16 +1408,17 @@ class Archive_Tar extends PEAR
         for ($i=156; $i<512; $i++)
            $v_checksum+=ord(substr($v_binary_data,$i,1));
 
-        if (version_compare(PHP_VERSION,"5.5.0-dev")<0) {
-            $fmt = "a100filename/a8mode/a8uid/a8gid/a12size/a12mtime/" .
-                   "a8checksum/a1typeflag/a100link/a6magic/a2version/" .
-                   "a32uname/a32gname/a8devmajor/a8devminor/a131prefix";
-        } else {
-            $fmt = "Z100filename/Z8mode/Z8uid/Z8gid/Z12size/Z12mtime/" .
-                   "Z8checksum/Z1typeflag/Z100link/Z6magic/Z2version/" .
-                   "Z32uname/Z32gname/Z8devmajor/Z8devminor/Z131prefix";
-        }
+        $fmt = "Z100filename/Z8mode/Z8uid/Z8gid/Z12size/Z12mtime/" .
+               "Z8checksum/Z1typeflag/Z100link/Z6magic/Z2version/" .
+               "Z32uname/Z32gname/Z8devmajor/Z8devminor/Z131prefix";
+
         $v_data = unpack($fmt, $v_binary_data);
+
+        if ($v_data === false) {
+            $v_header['filename'] = '';
+            $this->_error('Unable to unpack the tar header block');
+            return false;
+        }
 
         if (strlen($v_data["prefix"]) > 0) {
             $v_data["filename"] = "$v_data[prefix]/$v_data[filename]";
@@ -1488,8 +1535,9 @@ class Archive_Tar extends PEAR
     function _extractInString($p_filename)
     {
         $v_result_str = "";
+        $v_header = array();
 
-        While (strlen($v_binary_data = $this->_readBlock()) != 0)
+        while (strlen($v_binary_data = $this->_readBlock()) != 0)
         {
           if (!$this->_readHeader($v_binary_data, $v_header))
             return null;
@@ -1570,9 +1618,11 @@ class Archive_Tar extends PEAR
 
     clearstatcache();
 
+    $v_header = array();
+
     while (strlen($v_binary_data = $this->_readBlock()) != 0)
     {
-      $v_extract_file = FALSE;
+      $v_extract_file = false;
       $v_extraction_stopped = 0;
 
       if (!$this->_readHeader($v_binary_data, $v_header))
@@ -1648,7 +1698,7 @@ class Archive_Tar extends PEAR
 			              .' already exists as a file');
             return false;
           }
-          if (!is_writeable($v_header['filename'])) {
+          if (!is_writable($v_header['filename'])) {
             $this->_error('File '.$v_header['filename']
 			              .' already exists and is write protected');
             return false;
@@ -1686,7 +1736,7 @@ class Archive_Tar extends PEAR
                   return false;
               }
           } else {
-              if (($v_dest_file = @fopen($v_header['filename'], "wb")) == 0) {
+              if (($v_dest_file = @fopen($v_header['filename'], "wb")) === false) {
                   $this->_error('Error while opening {'.$v_header['filename']
 				                .'} in write binary mode');
                   return false;
@@ -1784,12 +1834,14 @@ class Archive_Tar extends PEAR
                 return false;
             }
 
+            $v_temp_tar = false;
+
             if ($this->_compress_type == 'gz')
                 $v_temp_tar = @gzopen($this->_tarname.".tmp", "rb");
             elseif ($this->_compress_type == 'bz2')
                 $v_temp_tar = @bzopen($this->_tarname.".tmp", "r");
 
-            if ($v_temp_tar == 0) {
+            if (!$v_temp_tar) {
                 $this->_error('Unable to open file \''.$this->_tarname
 				              .'.tmp\' in binary read mode');
                 @rename($this->_tarname.".tmp", $this->_tarname);
@@ -1862,12 +1914,14 @@ class Archive_Tar extends PEAR
             // We might have zero, one or two end blocks.
             // The standard is two, but we should try to handle
             // other cases.
-            fseek($this->_file, $v_size - 1024);
-            if (fread($this->_file, 512) == ARCHIVE_TAR_END_BLOCK) {
+            if ($v_size !== false && $v_size >= 1024) {
                 fseek($this->_file, $v_size - 1024);
-            }
-            elseif (fread($this->_file, 512) == ARCHIVE_TAR_END_BLOCK) {
-                fseek($this->_file, $v_size - 512);
+                if (fread($this->_file, 512) == ARCHIVE_TAR_END_BLOCK) {
+                    fseek($this->_file, $v_size - 1024);
+                }
+                elseif (fread($this->_file, 512) == ARCHIVE_TAR_END_BLOCK) {
+                    fseek($this->_file, $v_size - 512);
+                }
             }
         }
 
@@ -1996,4 +2050,3 @@ class Archive_Tar extends PEAR
     // }}}
 
 }
-?>
