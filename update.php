@@ -16,6 +16,34 @@ You should have received a copy of the GNU General Public License
 along with VCMS. If not, see <http://www.gnu.org/licenses/>.
 */
 
+// authentication ----------------------------------------------
+
+/*
+* The update script deletes and regenerates the packages directory and
+* downloads code from GitHub, so it must not be callable by anyone. Access is
+* granted with a shared secret token stored in the non-versioned file
+* ../.vcms_repo_update_token (in the parent directory, outside the web root),
+* passed as the query parameter 'auth', e.g.:
+*
+*   update.php?auth=YOUR_TOKEN
+*/
+
+$updateTokenFile = '../vcms_repo_token';
+$submittedToken = isset($_GET['auth']) ? $_GET['auth'] : '';
+
+if(!is_file($updateTokenFile)){
+	http_response_code(500);
+	exit('missing update token file: ' .$updateTokenFile. '<br />');
+}
+
+$expectedToken = trim(file_get_contents($updateTokenFile));
+
+if($expectedToken === '' || !hash_equals($expectedToken, $submittedToken)){
+	http_response_code(403);
+	exit('forbidden<br />');
+}
+
+
 $gitHubURL = 'https://github.com/uwol/vcms/archive/main.zip';
 $dirInZip = 'vcms-main';
 
