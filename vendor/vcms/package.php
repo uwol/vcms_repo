@@ -94,8 +94,25 @@ function createManifestJson($vcmsDirectory){
 		return false;
 	}
 
-	$libGlobal = new \vcms\LibGlobal();
-	$result['engine'] = isset($libGlobal->version) ? $libGlobal->version : null;
+	/*
+	* Since engine 15.12 the version is the class constant LibGlobal::VERSION, before it was
+	* the instance property $version
+	*/
+	if(defined('vcms\LibGlobal::VERSION')){
+		$result['engine'] = constant('vcms\LibGlobal::VERSION');
+	} else {
+		$libGlobal = new \vcms\LibGlobal();
+		$result['engine'] = isset($libGlobal->version) ? $libGlobal->version : null;
+	}
+
+	/*
+	* Without an engine version the clients see module updates but no engine update, and
+	* modules of a newer engine would be installed into an old one
+	*/
+	if($result['engine'] === null){
+		echo 'engine version not found in ' .$libGlobalFile. '<br />';
+		return false;
+	}
 
 	// module versions
 	foreach(listDirectory($vcmsDirectory. '/modules') as $module){
