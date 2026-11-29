@@ -234,13 +234,13 @@ function copyFolder($source, $dest){
 }
 
 function getModuleVersion($vcmsDir, $moduleName){
-	$metaJson = $vcmsDir. '/modules/' .$moduleName. '/meta.json';
+	$manifest = $vcmsDir. '/modules/' .$moduleName. '/module.json';
 
-	if(!is_file($metaJson)){
+	if(!is_file($manifest)){
 		return null;
 	}
 
-	$jsonFileContents = file_get_contents($metaJson);
+	$jsonFileContents = file_get_contents($manifest);
 
 	if($jsonFileContents === false){
 		return null;
